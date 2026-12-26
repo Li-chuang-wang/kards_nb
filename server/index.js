@@ -96,6 +96,7 @@ const server = http.createServer((req, res) => {
     const noStore = ['.html', '.js', '.css', '.json'].includes(ext);
     res.writeHead(200, {
       'content-type': MIME[ext] || 'application/octet-stream',
+      'content-length': st.size,
       'cache-control': noStore ? 'no-cache, no-store, must-revalidate' : 'public, max-age=604800',
       'pragma': noStore ? 'no-cache' : '',
       'expires': noStore ? '0' : '',
