@@ -31,12 +31,54 @@
 
   async function boot() {
     const bootStatus = document.getElementById('boot-status');
-    if (bootStatus) { bootStatus.textContent = '正在载入卡牌数据…'; bootStatus.classList.remove('hidden'); }
-    const [cards, hqs, deckcodes] = await Promise.all([
-      fetch('data/cards.json').then(r => r.json()),
-      fetch('data/hqs.json').then(r => r.json()),
-      fetch('data/deckcodes.json').then(r => r.json()).catch(() => ({ codes: {} })),
-    ]);
+    function setBootStatus(text) {
+      if (bootStatus) bootStatus.textContent = text;
+    }
+    function setBootPercent(pct) {
+      const p = Math.max(0, Math.min(100, Math.round(pct)));
+      setBootStatus(`正在载入卡牌数据… ${p}%`);
+    }
+    /** 带下载进度的 JSON 请求（用 XHR 才能拿到 content-length 与逐段 loaded） */
+    function fetchJsonWithProgress(url, onProgress) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.responseType = 'text';
+        xhr.onprogress = e => {
+          if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+        };
+        xhr.onload = () => {
+          if (xhr.status < 200 || xhr.status >= 300) { reject(new Error(`HTTP ${xhr.status}`)); return; }
+          try {
+            const text = xhr.responseText;
+            onProgress(1);
+            resolve(JSON.parse(text));
+          } catch (err) { reject(err); }
+        };
+        xhr.onerror = () => reject(new Error('网络错误'));
+        xhr.ontimeout = () => reject(new Error('请求超时'));
+        xhr.send();
+      });
+    }
+    if (bootStatus) { setBootPercent(0); bootStatus.classList.remove('hidden'); }
+    let cards, hqs, deckcodes;
+    try {
+      // 卡牌库占绝大部分体积：0% → 90% 按实际下载字节推进
+      cards = await fetchJsonWithProgress('data/cards.json', p => setBootPercent(p * 90));
+      setBootPercent(91);
+      hqs = await fetchJsonWithProgress('data/hqs.json', p => setBootPercent(91 + p * 3));
+      setBootPercent(95);
+      deckcodes = await fetchJsonWithProgress('data/deckcodes.json', p => setBootPercent(95 + p * 3))
+        .catch(() => ({ codes: {} }));
+      setBootPercent(98);
+    } catch (err) {
+      if (bootStatus) {
+        bootStatus.textContent = `卡牌数据加载失败（${(err && err.message) || '网络异常'}），请刷新重试`;
+        bootStatus.classList.remove('hidden');
+      }
+      return;
+    }
+    setBootStatus('正在解析卡牌数据… 98%');
     // 先让起始界面完成绘制，再做建库与网格渲染
     await afterPaint();
     window.DECK_CODES = deckcodes.codes || {};
