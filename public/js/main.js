@@ -542,12 +542,13 @@
       const ally = allyCount();
       const unique = Object.keys(counts).filter(k => counts[k] > 0).length;
       info.textContent = `${deckArr.length}/39 张 · ${unique} 种 · 主国：${NATION_ZH[App.nation] || App.nation}`
-        + (App.ally ? ` · 副国：${NATION_ZH[App.ally] || App.ally} ${ally}/${Engine.ALLY_CARD_LIMIT}` : ' · 无副国');
+        + (App.ally ? ` · 副国：${NATION_ZH[App.ally] || App.ally} ${ally}/${Engine.ALLY_CARD_LIMIT}` : ' · 无副国')
+        + (deckArr.length >= 39 ? ' · 已满：先点「－」减一张，才能再添加' : '');
       info.style.color = deckArr.length > 39 ? '#e08a72' : 'var(--text-dim)';
     }
 
     function canAdd(c) {
-      if (deckArr.length >= 39) return { ok: false, why: '卡组已满 39 张' };
+      if (deckArr.length >= 39) return { ok: false, why: '卡组已满 39 张，请先点「－」移除一张' };
       const limit = Engine.rarityLimit(c);
       if ((counts[c.id] || 0) >= limit) return { ok: false, why: `已达 ${limit} 张上限（${RARITY_ZH[c.rarity] || c.rarity}）` };
       if (App.ally && c.nation === App.ally) {
@@ -582,7 +583,7 @@
         addBtn.className = 'btn';
         addBtn.style.cssText = 'padding:3px 10px;font-size:11px';
         const chk = canAdd(c);
-        addBtn.textContent = chk.ok ? '＋' : '已满';
+        addBtn.textContent = chk.ok ? '＋' : (deckArr.length >= 39 ? '先减卡' : '已满');
         addBtn.disabled = !chk.ok;
         addBtn.title = chk.why || '';
         addBtn.addEventListener('click', (ev) => {
@@ -600,6 +601,7 @@
         subBtn.style.cssText = 'padding:3px 10px;font-size:11px;margin-left:4px';
         subBtn.textContent = '－';
         subBtn.disabled = n <= 0;
+        subBtn.title = '从卡组移除一张';
         subBtn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           if (n > 0) {
