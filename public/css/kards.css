@@ -243,6 +243,8 @@ html, body {
   box-shadow: 0 20px 60px rgba(0,0,0,0.9), inset 0 0 40px rgba(0,0,0,0.6);
 }
 .modal-title { font-size: 20px; letter-spacing: 0.2em; color: var(--brass); margin-bottom: 14px; text-align: center; font-weight: 800; }
+.modal-actions { display: flex; gap: 8px; }
+.modal-actions .btn { flex: 1; }
 .preset-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .preset-item {
   display: flex; justify-content: space-between; align-items: center;
