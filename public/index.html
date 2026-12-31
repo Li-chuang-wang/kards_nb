@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>KARDS 网页版 - 二战卡牌游戏</title>
-<link rel="stylesheet" href="css/kards.css?v=49">
+<link rel="stylesheet" href="css/kards.css?v=50">
 <link rel="preload" href="data/cards.json" as="fetch" crossorigin>
 </head>
 <body>
@@ -79,7 +79,7 @@
       <div class="hbb-slot" id="lan-info"></div>
       <div class="hbb-foot">
         <span>玩家自制网页致敬版 · 与 1939 Games 官方无关</span>
-        <b class="build-tag">构建 v54</b>
+        <b class="build-tag">构建 v55</b>
       </div>
     </div>
   </div>
@@ -90,7 +90,10 @@
   <div class="modal-box preset-box">
     <div class="modal-title">社区卡组</div>
     <div id="preset-list" class="preset-list"></div>
-    <button class="btn btn-close" id="preset-close">关闭</button>
+    <div class="modal-actions">
+      <button class="btn btn-close hidden" id="preset-clear">一键清空</button>
+      <button class="btn btn-close" id="preset-close">关闭</button>
+    </div>
   </div>
 </div>
 
@@ -246,6 +249,6 @@
 <script src="js/net.js?v=49"></script>
 <script src="js/sfx.js?v=49"></script>
 <script src="js/ui.js?v=50"></script>
-<script src="js/main.js?v=54"></script>
+<script src="js/main.js?v=55"></script>
 </body>
 </html>
