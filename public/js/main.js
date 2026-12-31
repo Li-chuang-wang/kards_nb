@@ -442,6 +442,11 @@
   }
 
   function openPresetModal() {
+    const modal = document.getElementById('preset-modal');
+    const title = modal.querySelector('.modal-title');
+    if (title) title.textContent = '社区卡组';
+    const presetClear = document.getElementById('preset-clear');
+    if (presetClear) presetClear.classList.add('hidden');
     const list = document.getElementById('preset-list');
     list.innerHTML = '';
     const presets = App.realPresets || PRESETS;
@@ -633,19 +638,18 @@
     });
     search.addEventListener('input', () => renderPool(search.value));
 
-    const clearBtn = document.createElement('button');
-    clearBtn.className = 'btn';
-    clearBtn.style.cssText = 'width:100%;margin-top:10px';
-    clearBtn.textContent = '一键清空';
-    clearBtn.addEventListener('click', () => {
-      if (!deckArr.length) { UI.hint && UI.hint('卡组已经是空的', 1200); return; }
-      if (!confirm('确定要清空当前卡组吗？清空后需要重新选满 39 张才能保存。')) return;
-      deckArr.length = 0;
-      for (const k of Object.keys(counts)) delete counts[k];
-      refreshInfo();
-      renderPool(search.value);
-    });
-    list.appendChild(clearBtn);
+    const clearBtn = document.getElementById('preset-clear');
+    if (clearBtn) {
+      clearBtn.classList.remove('hidden');
+      clearBtn.onclick = () => {
+        if (!deckArr.length) { UI.hint && UI.hint('卡组已经是空的', 1200); return; }
+        if (!confirm('确定要清空当前卡组吗？清空后需要重新选满 39 张才能保存。')) return;
+        deckArr.length = 0;
+        for (const k of Object.keys(counts)) delete counts[k];
+        refreshInfo();
+        renderPool(search.value);
+      };
+    }
 
     const saveBtn = document.createElement('button');
     saveBtn.className = 'btn btn-primary';
