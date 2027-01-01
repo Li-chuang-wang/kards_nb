@@ -535,7 +535,7 @@
    * - 反制指令（gotcha）可加入卡组
    * - 总部从该国家官方 location 里选（含真实防御值）
    */
-  function openDeckBuilder(initialDeck) {
+  function openDeckBuilder(initialDeck, importReport) {
     const modal = document.getElementById('preset-modal');
     const list = document.getElementById('preset-list');
     document.querySelector('.modal-box .modal-title').textContent = '卡组构筑';
@@ -600,6 +600,41 @@
     importRow.appendChild(importInput);
     importRow.appendChild(importBtn);
     list.appendChild(importRow);
+
+    if (importReport && (importReport.missingTotal > 0 || importReport.missingNames.length)) {
+      const report = document.createElement('div');
+      report.style.cssText = 'margin:0 0 8px;padding:8px;border:1px solid #6b5320;background:#1a150c;border-radius:3px;font-size:12px;color:#e6c97a';
+      const head = document.createElement('div');
+      head.textContent = `本卡库缺少 ${importReport.missingTotal} 张：`;
+      report.appendChild(head);
+      const ta = document.createElement('textarea');
+      ta.readOnly = true;
+      ta.value = importReport.missingNames.length
+        ? importReport.missingNames.join('\n')
+        : '（代码中没有更多可识别的卡牌代码）';
+      ta.style.cssText = 'width:100%;height:72px;margin-top:6px;background:#0d0b06;color:#e6c97a;border:1px solid #4a3d2a;border-radius:3px;font-size:12px;padding:6px;resize:vertical;letter-spacing:0';
+      report.appendChild(ta);
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'btn';
+      copyBtn.style.cssText = 'padding:4px 10px;font-size:11px;margin-top:6px';
+      copyBtn.textContent = '复制缺卡名单';
+      copyBtn.addEventListener('click', () => {
+        const text = ta.value;
+        const fallback = () => {
+          ta.focus(); ta.select();
+          try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+          UI.hint && UI.hint('已选中，请手动复制', 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => UI.hint && UI.hint('缺卡名单已复制', 1400),
+            fallback
+          );
+        } else fallback();
+      });
+      report.appendChild(copyBtn);
+      list.appendChild(report);
+    }
 
     const search = document.createElement('input');
     search.className = 'code-input';
@@ -713,6 +748,13 @@
       }
       if (deckArr.length && !confirm('导入会替换当前正在编辑的卡组，继续吗？')) return;
       const imported = parsed.cards.slice(0, 39);
+      const missingMap = {};
+      for (const m of (parsed.missing || [])) {
+        const label = m.name || `未知代码 ${m.code}`;
+        missingMap[label] = (missingMap[label] || 0) + (m.count || 1);
+      }
+      const missingNames = Object.keys(missingMap);
+      const missingTotal = Math.max(0, 39 - imported.length);
       App.nation = parsed.main;
       App.ally = parsed.ally && parsed.ally !== parsed.main && Engine.ALLY_NATIONS.includes(parsed.ally)
         ? parsed.ally : null;
@@ -729,9 +771,9 @@
       markDeckLabel();
       const valid = Engine.validateDeck(imported, App.nation, App.ally, App.db);
       if (valid.ok) saveLocalDeck();
-      openDeckBuilder(imported);
-      const missing = Math.max(0, 39 - imported.length);
-      if (missing > 0) alert(`已导入 ${imported.length} 张，卡库缺 ${missing} 张，请手动补齐后再保存。`);
+      openDeckBuilder(imported, (missingTotal > 0 || missingNames.length)
+        ? { missingTotal, missingNames } : null);
+      if (missingTotal > 0) UI.hint && UI.hint(`已导入 ${imported.length} 张，缺 ${missingTotal} 张，名单见上方`, 2200);
       else if (valid.ok) UI.hint && UI.hint('导入成功，已保存到本地', 1800);
       else UI.hint && UI.hint('已导入，但有不符合构筑规则的卡牌，请调整后保存', 2200);
     }
