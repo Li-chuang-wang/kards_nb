@@ -37,6 +37,14 @@ html, body {
   color: var(--text-light);
   font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "Helvetica Neue", Arial, sans-serif;
   overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* iPhone Safari：输入框字号小于 16px 时，聚焦会自动放大整个页面。
+   手机宽度下统一抬到 16px，避免点搜索/卡组代码/缺卡名单后页面保持放大。 */
+@media (max-width: 900px) {
+  input:not(#join-code-input), select, textarea { font-size: 16px !important; }
 }
 
 .screen { position: fixed; inset: 0; }
