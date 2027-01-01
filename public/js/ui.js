@@ -1662,9 +1662,12 @@
   UI.escapeHtml = escapeHtml;
 
   // ---------------- 日志 ----------------
+  const UI_LOG = [];
   UI.logLine = function (line, cls) {
     const p = document.getElementById('log-panel');
     if (!p) return;
+    UI_LOG.push({ t: new Date().toISOString(), line: String(line), cls: cls || '' });
+    if (UI_LOG.length > 5000) UI_LOG.shift();
     const d = document.createElement('div');
     if (cls) d.className = cls;
     d.textContent = line;
@@ -1673,9 +1676,11 @@
     p.scrollTop = p.scrollHeight;
   };
   UI.clearLog = function () {
+    UI_LOG.length = 0;
     const p = document.getElementById('log-panel');
     if (p) p.innerHTML = '';
   };
+  UI.getLog = function () { return UI_LOG.map(x => `[${x.t}] ${x.line}`).join('\n'); };
 
   // ---------------- 通用卡牌（收藏 / 构筑） ----------------
   UI.buildCardEl = function (view, opts) {
