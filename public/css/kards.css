@@ -638,6 +638,13 @@ html, body {
   border: 1px solid rgba(216,210,196,.45);
   clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
 }
+.game-btn.log-export {
+  right: 44px; top: 492px; width: 104px; height: 30px;
+  font-size: 11px; letter-spacing: .08em;
+  background: rgba(10,9,7,.45);
+  border: 1px solid rgba(216,210,196,.35);
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+}
 .game-btn.end {
   right: 24px; top: 596px; width: 146px; height: 50px;
   font-size: 15px; font-weight: 700; letter-spacing: .18em;
