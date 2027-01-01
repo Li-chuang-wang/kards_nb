@@ -21,6 +21,53 @@
     pendingEvents: [],
   };
 
+  // ---------------- local deck save ----------------
+  const LOCAL_DECK_KEY = 'kards.customDeck.v1';
+  function saveLocalDeck() {
+    try {
+      if (!App.deck || !App.deck.length) return false;
+      localStorage.setItem(LOCAL_DECK_KEY, JSON.stringify({
+        nation: App.nation,
+        ally: App.ally,
+        hqId: App.hqId,
+        deck: App.deck,
+        savedAt: Date.now(),
+      }));
+      return true;
+    } catch (e) { return false; }
+  }
+  function restoreLocalDeck() {
+    let data;
+    try {
+      const raw = localStorage.getItem(LOCAL_DECK_KEY);
+      if (!raw) return false;
+      data = JSON.parse(raw);
+    } catch (e) { return false; }
+    if (!data || !Array.isArray(data.deck) || !App.db) return false;
+    const nation = data.nation;
+    if (!Engine.MAJOR_NATIONS.includes(nation)) return false;
+    const ally = data.ally && data.ally !== nation && Engine.ALLY_NATIONS.includes(data.ally) ? data.ally : null;
+    if (!data.deck.every(id => typeof id === 'string' && App.db.byId[id])) return false;
+    const v = Engine.validateDeck(data.deck, nation, ally, App.db);
+    if (!v.ok) return false;
+    App.nation = nation;
+    App.ally = ally;
+    App.deck = data.deck;
+    const hq = data.hqId && App.db.hqById[data.hqId];
+    App.hqId = (hq && hq.nation === nation && hq.playable)
+      ? hq.id
+      : (App.db.hqsOf(nation)[0] || App.db.hqs[nation]).id;
+    App.mode = 'custom';
+    App.preset = null;
+    App.presetWarning = null;
+    document.querySelectorAll('.nation-chip').forEach(c => c.classList.toggle('selected', c.dataset.nation === nation));
+    renderHqSelect();
+    renderAllySelect();
+    markDeckBtn('btn-build-deck');
+    markDeckLabel();
+    return true;
+  }
+
   // ---------------- boot ----------------
   /** 让浏览器先完成一次绘制，再做重活（2.3MB JSON 解析 + 建库不堵首屏） */
   function afterPaint() {
@@ -88,6 +135,7 @@
     buildNationGrid();
     selectNation('Germany');
     wireStartScreen();
+    restoreLocalDeck();
     fetchLanInfo();
     // preload engine into UI
     UI.engine = null;
@@ -322,6 +370,19 @@
     }
   }
 
+  /** 把卡组代码里的总部代码映射成可选总部；找不到时回落到该国默认总部 */
+  function resolveHqCode(code, nation) {
+    if (code && window.DECK_CODES) {
+      const raw = window.DECK_CODES[code];
+      const ids = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+      for (const id of ids) {
+        const h = App.db.hqById && App.db.hqById[id];
+        if (h && h.nation === nation && h.playable) return h;
+      }
+    }
+    return App.db.hqsOf(nation)[0] || App.db.hqs[nation] || null;
+  }
+
   // ---------------- start screen wiring ----------------
   function wireStartScreen() {
     document.getElementById('btn-auto-deck').addEventListener('click', () => {
@@ -474,13 +535,14 @@
    * - 反制指令（gotcha）可加入卡组
    * - 总部从该国家官方 location 里选（含真实防御值）
    */
-  function openDeckBuilder() {
+  function openDeckBuilder(initialDeck) {
     const modal = document.getElementById('preset-modal');
     const list = document.getElementById('preset-list');
     document.querySelector('.modal-box .modal-title').textContent = '卡组构筑';
     list.innerHTML = '';
 
-    if (!App.deck || App.deck.length < 30) rebuildAutoDeck();
+    if (Array.isArray(initialDeck)) App.deck = initialDeck.slice();
+    else if (!App.deck) rebuildAutoDeck();
     const deckArr = App.deck.slice();
     const counts = {};
     for (const id of deckArr) counts[id] = (counts[id] || 0) + 1;
@@ -523,6 +585,21 @@
     const info = document.createElement('div');
     info.style.cssText = 'font-size:11px;color:var(--text-dim);margin-bottom:6px;text-align:center';
     list.appendChild(info);
+
+    // ---- 导入卡组代码 ----
+    const importRow = document.createElement('div');
+    importRow.style.cssText = 'display:flex;gap:6px;margin-bottom:8px';
+    const importInput = document.createElement('input');
+    importInput.className = 'code-input';
+    importInput.style.cssText = 'flex:1;font-size:12px;letter-spacing:0;padding:8px 10px;text-align:left;margin:0';
+    importInput.placeholder = '粘贴卡组代码（%% 开头），点右侧导入';
+    const importBtn = document.createElement('button');
+    importBtn.className = 'btn';
+    importBtn.style.cssText = 'padding:8px 14px;font-size:12px';
+    importBtn.textContent = '导入';
+    importRow.appendChild(importInput);
+    importRow.appendChild(importBtn);
+    list.appendChild(importRow);
 
     const search = document.createElement('input');
     search.className = 'code-input';
@@ -622,6 +699,45 @@
       }
     }
 
+    function doImportDeckCode() {
+      const code = importInput.value.trim();
+      if (!code) { UI.hint && UI.hint('请先粘贴卡组代码', 1400); return; }
+      const parsed = Engine.parseDeckCode(code, window.DECK_CODES || {}, App.db);
+      if (!parsed || !parsed.cards.length) {
+        alert('卡组代码无效或无法识别，请检查是否以 %% 开头且完整。');
+        return;
+      }
+      if (!Engine.MAJOR_NATIONS.includes(parsed.main)) {
+        alert('卡组代码的主国无法识别。');
+        return;
+      }
+      if (deckArr.length && !confirm('导入会替换当前正在编辑的卡组，继续吗？')) return;
+      const imported = parsed.cards.slice(0, 39);
+      App.nation = parsed.main;
+      App.ally = parsed.ally && parsed.ally !== parsed.main && Engine.ALLY_NATIONS.includes(parsed.ally)
+        ? parsed.ally : null;
+      const hq = resolveHqCode(parsed.hq, App.nation);
+      App.hqId = hq ? hq.id : (App.db.hqsOf(App.nation)[0] || App.db.hqs[App.nation]).id;
+      App.deck = imported;
+      App.mode = 'custom';
+      App.preset = null;
+      App.presetWarning = null;
+      markDeckBtn('btn-build-deck');
+      document.querySelectorAll('.nation-chip').forEach(c => c.classList.toggle('selected', c.dataset.nation === App.nation));
+      renderHqSelect();
+      renderAllySelect();
+      markDeckLabel();
+      const valid = Engine.validateDeck(imported, App.nation, App.ally, App.db);
+      if (valid.ok) saveLocalDeck();
+      openDeckBuilder(imported);
+      const missing = Math.max(0, 39 - imported.length);
+      if (missing > 0) alert(`已导入 ${imported.length} 张，卡库缺 ${missing} 张，请手动补齐后再保存。`);
+      else if (valid.ok) UI.hint && UI.hint('导入成功，已保存到本地', 1800);
+      else UI.hint && UI.hint('已导入，但有不符合构筑规则的卡牌，请调整后保存', 2200);
+    }
+    importBtn.addEventListener('click', doImportDeckCode);
+    importInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doImportDeckCode(); });
+
     allySel.addEventListener('change', () => {
       App.ally = allySel.value || null;
       // 换副国后，清掉不再合法的牌
@@ -668,6 +784,8 @@
       renderHqSelect();
       renderAllySelect();
       markDeckLabel();
+      const saved = saveLocalDeck();
+      UI.hint && UI.hint(saved ? '卡组已保存' : '已保存到本次会话（浏览器不支持本地存储）', 1600);
       modal.classList.add('hidden');
     });
     list.appendChild(saveBtn);
