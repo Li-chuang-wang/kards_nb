@@ -1611,7 +1611,10 @@
 
   // ---------------- 弹窗 ----------------
   let popupEl = null;
+  // 暂时停用卡牌详情浮窗（生命 / 攻击 / 行动花费）；要恢复时把 false 改回 true
+  const ENABLE_CARD_DETAIL_POPUP = false;
   function showPopup(v, x, y) {
+    if (!ENABLE_CARD_DETAIL_POPUP) { hidePopup(); return; }
     const el = document.getElementById('card-popup');
     if (!el) return;
     popupEl = el;
