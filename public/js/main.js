@@ -21,6 +21,76 @@
     pendingEvents: [],
   };
 
+  // ---------------- 调试日志 ----------------
+  const TRACE = [];
+  function trace(kind, data) {
+    try {
+      TRACE.push({ t: new Date().toISOString(), kind, data });
+      if (TRACE.length > 5000) TRACE.shift();
+    } catch (e) { /* ignore */ }
+  }
+  window.addEventListener('error', (e) => {
+    trace('error', { message: e.message, source: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack });
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    trace('unhandledrejection', { reason: String((e.reason && (e.reason.stack || e.reason.message)) || e.reason) });
+  });
+
+  function exportGameLog() {
+    const lines = [];
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    lines.push('KARDS Web 游戏日志');
+    lines.push(`导出时间: ${now.toISOString()}`);
+    lines.push(`页面: ${location.href}`);
+    lines.push(`浏览器: ${navigator.userAgent}`);
+    const buildTag = document.querySelector('.build-tag');
+    lines.push(`版本: ${buildTag ? buildTag.textContent.trim() : ''}`);
+    lines.push(`模式: ${App.netGame ? '联机' : 'AI 对战'}`);
+    lines.push(`主国: ${App.nation || '-'}  副国: ${App.ally || '-'}  总部: ${App.hqId || '-'}`);
+    const deckNames = (App.deck || []).map(id => (App.db && App.db.byId[id] && App.db.byId[id].name) || id);
+    lines.push(`卡组(${deckNames.length}): ${deckNames.join(' | ')}`);
+    if (App.engine && Array.isArray(App.engine.logLines)) {
+      lines.push('', '===== 引擎日志 =====');
+      lines.push(...App.engine.logLines);
+    }
+    lines.push('', '===== 界面日志 =====');
+    lines.push(UI.getLog ? UI.getLog() : '(无)');
+    lines.push('', '===== 操作与错误 =====');
+    for (const e of TRACE) {
+      let d;
+      try { d = typeof e.data === 'string' ? e.data : JSON.stringify(e.data); } catch (err) { d = String(e.data); }
+      lines.push(`[${e.t}] ${e.kind}: ${d}`);
+    }
+    let view = null;
+    try {
+      if (App.netGame) view = App.netView;
+      else if (App.engine) view = App.engine.viewFor(0);
+    } catch (e) { trace('snapshot-error', String(e)); }
+    if (view) {
+      lines.push('', '===== 当前状态 =====');
+      lines.push(`turn=${view.turn} current=${view.current} done=${view.done} winner=${view.winner}`);
+      (view.players || []).forEach((p, i) => {
+        lines.push(`P${i + 1}: HQ=${p.hqDef} kredits=${p.kredits}/${p.slots} hand=${(p.hand || []).length} board=${(p.board || []).length} deck=${(p.deck || []).length}`);
+      });
+      const all = [...(view.frontline || []), ...((view.players || []).flatMap(p => p.board || []))];
+      for (const u of all) {
+        lines.push(`单位 uid=${u.uid} ${u.name} [${u.type}] loc=${u.loc} slot=${u.slot} ${u.totalAttack}/${u.totalDefense} 关键词=${(u.keywords || []).join(',')}`);
+      }
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kards-log-${stamp}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    UI.hint && UI.hint('日志已导出', 1500);
+  }
+
   // ---------------- local deck save ----------------
   const LOCAL_DECK_KEY = 'kards.customDeck.v1';
   function saveLocalDeck() {
@@ -385,6 +455,8 @@
 
   // ---------------- start screen wiring ----------------
   function wireStartScreen() {
+    const exportLogBtn = document.getElementById('btn-export-log');
+    if (exportLogBtn) exportLogBtn.addEventListener('click', exportGameLog);
     document.getElementById('btn-auto-deck').addEventListener('click', () => {
       App.mode = 'auto';
       markDeckBtn('btn-auto-deck');
@@ -928,6 +1000,7 @@
   }
 
   function handleLocalAction(type, payload) {
+    trace('action', { net: App.netGame, type, payload });
     // 联机：所有操作交给服务器裁决，本地不做任何模拟
     if (App.netGame) {
       if (type === 'choose') { Net.action('choose', payload || {}); return; }
@@ -1007,6 +1080,7 @@
     if (!g || !aiGuard(g)) return;
     const before = g.logLines.length;
     const act = KardsAI.nextAction(g, 1, App.aiSkip);
+    trace('ai', { turn: g.turn, act });
     let res = { ok: true };
 
     if (!act) {
