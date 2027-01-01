@@ -6834,24 +6834,40 @@
       if (groups.length && groups[0].startsWith(hqCode)) groups[0] = groups[0].slice(hqCode.length);
     }
     const cards = [];
+    const missing = [];
     for (let g = 0; g < Math.min(groups.length, 4); g++) {
       const copies = g + 1;
       const s = groups[g];
       for (let j = 0; j + 1 < s.length; j += 2) {
         const codeId = s.substr(j, 2);
         const cands = table[codeId];
-        if (!cands) continue;
+        if (!cands) {
+          missing.push({ code: codeId, name: null, count: copies, reason: 'unknown' });
+          continue;
+        }
         const present = (Array.isArray(cands) ? cands : [cands]).filter(id => db.byId[id]);
         let id = present.find(id => {
           const f = db.byId[id].nation;
           return f === main || f === ally || f === 'Neutral';
         });
         if (!id) id = present[0];
-        if (!id) continue;
+        if (!id) {
+          const first = (Array.isArray(cands) ? cands : [cands])[0] || null;
+          missing.push({ code: codeId, id: first, name: null, count: copies, reason: 'not_in_db' });
+          continue;
+        }
+        const def = db.byId[id];
+        const hasArt = def.hasArt !== undefined
+          ? def.hasArt
+          : !!(def.image && !/Blank/i.test(def.image));
+        if (!hasArt) {
+          missing.push({ code: codeId, id, name: def.name || null, count: copies, reason: 'no_art' });
+          continue;
+        }
         for (let n = 0; n < copies; n++) cards.push(id);
       }
     }
-    return { main, ally, cards, hq: hqCode };
+    return { main, ally, cards, hq: hqCode, missing };
   }
 
   /**
