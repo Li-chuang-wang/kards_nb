@@ -150,6 +150,7 @@
       '$1, ');
     const clauses = [];
     let prevCond = null;      // 上一句已识别的条件，供 "if not." 反指
+    let carryKind = 'static'; // 前缀（Deployment/Destruction/…）后，多句效果沿用同一触发类别
     for (const sent of splitSentences(text)) {
       let kind = 'static', body = sent;
       const m = /^(Deployment|Destruction|Reveal|Ambush|Shock|Pincer|Forecast|Show when drawn)\s*:\s*/i.exec(sent);
@@ -170,9 +171,13 @@
           const o = parseOps(rest);
           if (o.length) { clauses.push({ kind: 'pincer', text: sent, cond: null, ops: [{ op: 'grantSelfDestruction', ops: o }] }); continue; }
         }
+        carryKind = kind;
+      } else if (carryKind !== 'static' && !/^(?:when|whenever)\b/i.test(body)) {
+        kind = carryKind;
       }
       // 句首是 When/Whenever 的只能是触发器；事件不支持时跳过，不能把效果降级成静态效果
       if (/^(?:when|whenever)\b/i.test(body)) {
+        carryKind = 'static';
         const trig = parseTriggerSentence(body);
         if (trig) {
           const arr = Array.isArray(trig) ? trig : [trig];
