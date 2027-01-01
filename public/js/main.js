@@ -746,7 +746,6 @@
         alert('卡组代码的主国无法识别。');
         return;
       }
-      if (deckArr.length && !confirm('导入会替换当前正在编辑的卡组，继续吗？')) return;
       const imported = parsed.cards.slice(0, 39);
       const missingMap = {};
       for (const m of (parsed.missing || [])) {
