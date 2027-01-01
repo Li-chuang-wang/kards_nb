@@ -171,6 +171,16 @@
           if (o.length) { clauses.push({ kind: 'pincer', text: sent, cond: null, ops: [{ op: 'grantSelfDestruction', ops: o }] }); continue; }
         }
       }
+      // 句首是 When/Whenever 的只能是触发器；事件不支持时跳过，不能把效果降级成静态效果
+      if (/^(?:when|whenever)\b/i.test(body)) {
+        const trig = parseTriggerSentence(body);
+        if (trig) {
+          const arr = Array.isArray(trig) ? trig : [trig];
+          if (kind !== 'static') for (const t2 of arr) t2.kind = kind;
+          clauses.push(...arr);
+        }
+        continue;
+      }
       const clause = { kind, text: sent, cond: null, ops: parseOps(body) };
       if (clause.ops.length) clauses.push(clause);
       else {
@@ -1450,7 +1460,7 @@
 
     // "Give [target] +X+Y" / "Gets +X+Y" / "Your units get +X+Y" / "Give your British units +2 defense"
     // 目标短语交给 describeTarget 一次性解析（含 with Guard / in the frontline / 国家名等修饰）。
-    m = /(?:give|gives|gets|get|gains|gain|gaining|receive|receives|has|have) (?:a |an |the |target |random |all |another )?(friendly |enemy |random friendly |random enemy |your )?([a-z0-9 \-']{0,38}?) ?([+-]?\d+)[+\-]([+-]?\d+)/i.exec(t);
+    m = /\b(?:give|gives|gets|get|gains|gain|gaining|receive|receives|has|have)\b (?:a |an |the |target |random |all |another )?(friendly |enemy |random friendly |random enemy |your )?([a-z0-9 \-']{0,38}?) ?([+-]?\d+)[+\-]([+-]?\d+)/i.exec(t);
     if (m) {
       const who = ((m[1] || '') + ' ' + (m[2] || '')).toLowerCase();
       const f = describeTarget(who, t);
@@ -1647,7 +1657,7 @@
     if (m) { ops.push({ op: 'buff', a: +m[1], d: +m[2], target: 'randomFriendly' }); return ops; }
 
     // --- 单数值 buff：+N attack / +N defense（含负值） ---
-    m = /(?:give|gives|gets|get|gains|gain|gaining|receive|receives|has|have) (?:a |an |the |target |random |all |another )?(friendly |enemy |random friendly |random enemy |your )?([a-z \-']{0,28}?) ?\+?([+-]?\d+) (attack|defense)/i.exec(t);
+    m = /\b(?:give|gives|gets|get|gains|gain|gaining|receive|receives|has|have)\b (?:a |an |the |target |random |all |another )?(friendly |enemy |random friendly |random enemy |your )?([a-z \-']{0,28}?) ?\+?([+-]?\d+) (attack|defense)/i.exec(t);
     if (m && !/\bfor each\b/i.test(t)) {
       const who = ((m[1] || '') + ' ' + (m[2] || '')).toLowerCase();
       const f = describeTarget(who, t);
