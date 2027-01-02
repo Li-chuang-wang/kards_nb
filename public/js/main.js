@@ -72,7 +72,7 @@
       lines.push('', '===== 当前状态 =====');
       lines.push(`turn=${view.turn} current=${view.current} done=${view.done} winner=${view.winner}`);
       (view.players || []).forEach((p, i) => {
-        lines.push(`P${i + 1}: HQ=${p.hqDef} kredits=${p.kredits}/${p.slots} hand=${(p.hand || []).length} board=${(p.board || []).length} deck=${(p.deck || []).length}`);
+        lines.push(`P${i + 1}: HQ=${p.hqDef} kredits=${p.kredits}/${p.slots} hand=${p.handCount != null ? p.handCount : (p.hand || []).length} board=${(p.board || []).length} deck=${p.deckCount != null ? p.deckCount : (p.deck || []).length}`);
       });
       const all = [...(view.frontline || []), ...((view.players || []).flatMap(p => p.board || []))];
       for (const u of all) {

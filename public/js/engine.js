@@ -148,6 +148,10 @@
     text = String(text || '').replace(
       /(\bchoose[^.]*?)\.\s+(?=(?:give|swap|reduce|draw|gain|copy|convert|trigger|remove|put|spend|get)\b)/gi,
       '$1, ');
+    // "Choose a unit in hand with a cost of N or less. Add a copy to your support line."
+    text = text.replace(
+      /(choose a unit in hand with a cost of \d+ or less)\.\s+(add a copy to your support line)/gi,
+      '$1, $2');
     const clauses = [];
     let prevCond = null;      // 上一句已识别的条件，供 "if not." 反指
     let carryKind = 'static'; // 前缀（Deployment/Destruction/…）后，多句效果沿用同一触发类别
@@ -1086,6 +1090,9 @@
     // "Choose a unit in hand with a cost of 3 or less. Put it into play."（ILYUSHIN IL-2）
     m = /choose a unit in hand with a cost of (\d+) or less[,.]?\s*put it into play/i.exec(t);
     if (m) { ops.push({ op: 'putHandToPlay', maxCost: +m[1] }); return ops; }
+    // "Choose a unit in hand with a cost of 3 or less. Add a copy to your support line."（336th GUARDS NAVAL）
+    m = /choose a unit in hand with a cost of (\d+) or less[,.]?\s*add a copy to your support line/i.exec(t);
+    if (m) { ops.push({ op: 'copyHandToBoard', maxCost: +m[1] }); return ops; }
     // "Choose a card in hand. Put it on top of your deck."（175th INFANTRY REGIMENT）
     if (/^choose a card in hand[,.]?\s*put it on top of your deck/i.test(t)) { ops.push({ op: 'putHandOnDeck' }); return ops; }
     // "Choose a card in hand. Convert the top card of your deck into it."（THE AMERICAN GUARD）
@@ -2838,7 +2845,7 @@
       }
       if (!isFatigue) p.hqDamagedThisTurn += amount;
       this.ev({ e: 'hqdamage', side, amount });
-      this.log(`P${side + 1} 总部受到 ${amount} 点伤害，剩余 ${Math.max(0, p.hqDef)}`);
+      this.log(`P${side + 1} 总部受到 ${amount} 点伤害，剩余 ${Math.max(0, p.hqDef)}${source && source.name ? `（来源：${source.name}）` : ''}`);
       this.bumpHandWatches('ownHqDamaged', side);
       // 己方总部受击触发（456th RIFLE REGIMENT：+1+1 和守护）
       if (!isFatigue && !this.done) {
@@ -6064,6 +6071,21 @@
           this.log(`${pick.name} 从手牌直接进入战场`);
           break;
         }
+        case 'copyHandToBoard': {
+          const pl = this.players[me];
+          const cand = pl.hand.filter(x => x.isUnit && (x.cost || 0) <= (op.maxCost || 99));
+          const pick = cand.length ? this.rng.pick(cand) : null;
+          if (!pick) { this.log('手牌中没有符合条件的单位，无法复制'); break; }
+          const slot = this.claimSlot(pl.board, null, RULES.MAX_ROW - 1);
+          if (slot == null) { this.log('支援阵线已满，无法复制'); break; }
+          const nc = new CardInst(pick.def, me, this);
+          nc.loc = 'board';
+          nc.slot = slot;
+          nc.summonedTurn = this.turn;
+          pl.board.push(nc);
+          this.log(`复制 ${pick.name} 到支援阵线`);
+          break;
+        }
         case 'putHandOnDeck': {
           const pl = this.players[me];
           if (!pl.hand.length) break;
@@ -6697,7 +6719,9 @@
 
     /** 解析"生成/加入手牌/变形"类效果里的特殊名字（非真实卡名） */
     resolveSpawnDef(name, me, ctx) {
-      const nm = String(name || '').toLowerCase().replace(/[.!]$/, '').trim();
+      let nm = String(name || '').toLowerCase().replace(/[.!]$/, '').trim();
+      // "a copy of your last destroyed unit" / "copy of X" → 去掉 copy of 再解析
+      nm = nm.replace(/^(?:a )?copy of\s+/, '');
       if (nm === 'copy of the destroyed unit' || nm === 'a copy of the destroyed unit') {
         const dc = ctx && ctx.destroyedCard;
         return dc ? dc.def : null;
@@ -6726,6 +6750,12 @@
       if (nm === 'japanese unit' || nm === 'random japanese unit') {
         const cands = this.db.cards.filter(c => c.nation === 'Japan');
         return cands.length ? cands[Math.floor(this.rng.next() * cands.length)] : null;
+      }
+      // "... with N operation cost"：找到基础卡名，再覆盖行动费
+      const wm = /^(.+?)\s+with\s+(\d+)\s+operation cost$/.exec(nm);
+      if (wm) {
+        const base = this.resolveSpawnDef(wm[1], me, ctx) || this.findByName(wm[1], me)[0];
+        if (base) return Object.assign({}, base, { opCost: +wm[2] });
       }
       return null;
     }

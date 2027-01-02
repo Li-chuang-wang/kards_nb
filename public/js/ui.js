@@ -1677,6 +1677,7 @@
   };
   UI.clearLog = function () {
     UI_LOG.length = 0;
+    UI._renderedLogCount = 0;
     const p = document.getElementById('log-panel');
     if (p) p.innerHTML = '';
   };
